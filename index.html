@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Geometry Dash Mini</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    font-family:Arial;
+    background:linear-gradient(180deg,#14002b,#000);
+    color:white;
+}
+canvas{ display:none; }
+
+button{
+    padding:10px 20px;
+    font-size:16px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+.playBtn{
+    font-size:60px;
+    background:none;
+    color:white;
+}
+
+#pauseBtn{
+    position:absolute;
+    top:10px;
+    right:15px;
+    font-size:20px;
+    background:#111;
+    color:white;
+    display:none;
+}
+
+#pauseMenu{
+    display:none;
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    background:#111;
+    padding:30px;
+    border-radius:15px;
+    text-align:center;
+}
+
+#progressBarContainer{
+    position:absolute;
+    top:10px;
+    left:50%;
+    transform:translateX(-50%);
+    width:60%;
+    height:12px;
+    background:#333;
+    border-radius:10px;
+    overflow:hidden;
+}
+
+#progressBar{
+    width:0%;
+    height:100%;
+    background:linear-gradient(90deg,#00ffff,#ff00ff);
+}
+
+#attempt{
+    position:absolute;
+    top:30px;
+    left:15px;
+    font-size:16px;
+}
+
+#countdown{
+    position:absolute;
+    top:40%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    font-size:60px;
+    display:none;
+}
+</style>
+</head>
+
+<body>
+
+<h1 id="title">Geometry Dash Mini</h1>
+<button class="playBtn" id="playBtn">▶</button>
+
+<div id="levelSelect" style="display:none; text-align:center;">
+    <button onclick="startLevel(1)">😀 Level 1</button><br><br>
+    <button onclick="startLevel(2)">🔥 Level 2</button><br><br>
+    <button onclick="startLevel(3)">😈 Level 3</button>
+</div>
+
+<button id="pauseBtn" onclick="togglePause()">⏸</button>
+
+<div id="pauseMenu">
+    <h2>Paused</h2>
+    <button onclick="resumeWithCountdown()">Resume</button><br><br>
+    <button onclick="backToLevels()">Select Level</button>
+</div>
+
+<div id="progressBarContainer">
+    <div id="progressBar"></div>
+</div>
+
+<div id="attempt">Attempt 1</div>
+<div id="countdown"></div>
+
+<canvas id="game"></canvas>
+
+<script>
+let canvas=document.getElementById("game");
+let ctx=canvas.getContext("2d");
+
+function resize(){
+    canvas.width=window.innerWidth;
+    canvas.height=window.innerHeight;
+}
+resize();
+window.onresize=resize;
+
+let player, obstacles, speed, level;
+let gameRunning=false;
+let paused=false;
+let progress=0;
+let totalDistance=15000;
+let attempt=1;
+
+/* ---------- PLAYER RESET ---------- */
+function resetPlayer(){
+    player={
+        x:100,
+        y:canvas.height-150,
+        size:30,
+        dy:0,
+        gravity:0.8,
+        jump:-15,
+        grounded:false
+    };
+}
+
+/* ---------- START ---------- */
+document.getElementById("playBtn").onclick=function(){
+    this.style.display="none";
+    document.getElementById("levelSelect").style.display="block";
+};
+
+/* ---------- START LEVEL ---------- */
+function startLevel(lvl){
+    level=lvl;
+
+    document.getElementById("title").style.display="none";
+    document.getElementById("levelSelect").style.display="none";
+    document.getElementById("pauseBtn").style.display="block";
+    canvas.style.display="block";
+
+    if(level==1) speed=5;
+    if(level==2) speed=8;
+    if(level==3) speed=11;
+
+    obstacles=[];
+    resetPlayer();
+    progress=0;
+    attempt=1;
+    updateAttempt();
+    gameRunning=true;
+    paused=false;
+
+    startMusic();
+    requestAnimationFrame(update);
+}
+
+function updateAttempt(){
+    document.getElementById("attempt").innerText="Attempt "+attempt;
+}
+
+/* ---------- OBSTACLES ---------- */
+function spawnObstacle(){
+    let size=30+Math.random()*30;
+    obstacles.push({
+        x:canvas.width,
+        y:canvas.height-120,
+        size:size
+    });
+}
+
+setInterval(()=>{
+    if(gameRunning && !paused){
+        spawnObstacle();
+    }
+},900);
+
+/* ---------- JUMP ---------- */
+function jump(){
+    if(player.grounded && !paused){
+        player.dy=player.jump;
+        player.grounded=false;
+    }
+}
+document.addEventListener("keydown",e=>{
+    if(e.code==="Space") jump();
+});
+document.addEventListener("touchstart",jump);
+
+/* ---------- UPDATE LOOP ---------- */
+function update(){
+    if(!gameRunning) return;
+    if(paused){ requestAnimationFrame(update); return; }
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="#222";
+    ctx.fillRect(0,canvas.height-100,canvas.width,100);
+
+    player.dy+=player.gravity;
+    player.y+=player.dy;
+
+    if(player.y>=canvas.height-150){
+        player.y=canvas.height-150;
+        player.dy=0;
+        player.grounded=true;
+    }
+
+    ctx.fillStyle="#00ffff";
+    ctx.fillRect(player.x,player.y,player.size,player.size);
+
+    ctx.fillStyle="#ff00ff";
+    for(let o of obstacles){
+        o.x-=speed;
+
+        ctx.beginPath();
+        ctx.moveTo(o.x,o.y);
+        ctx.lineTo(o.x+o.size/2,o.y-o.size);
+        ctx.lineTo(o.x+o.size,o.y);
+        ctx.closePath();
+        ctx.fill();
+
+        if(
+            player.x<o.x+o.size &&
+            player.x+player.size>o.x &&
+            player.y+player.size>o.y-o.size
+        ){
+            die();
+        }
+    }
+
+    progress+=speed;
+    let percent=Math.min(100,(progress/totalDistance)*100);
+    document.getElementById("progressBar").style.width=percent+"%";
+
+    requestAnimationFrame(update);
+}
+
+/* ---------- DEATH ---------- */
+function die(){
+    // Musik bleibt laufen
+    attempt++;
+    updateAttempt();
+    obstacles=[];
+    resetPlayer();
+    progress=0;
+}
+
+/* ---------- PAUSE ---------- */
+function togglePause(){
+    paused=true;
+    document.getElementById("pauseMenu").style.display="block";
+    stopMusic();
+}
+
+function resumeWithCountdown(){
+    document.getElementById("pauseMenu").style.display="none";
+    let cd=document.getElementById("countdown");
+    cd.style.display="block";
+    let count=3;
+
+    cd.innerText=count;
+    let interval=setInterval(()=>{
+        count--;
+        if(count>0){
+            cd.innerText=count;
+        }else{
+            clearInterval(interval);
+            cd.innerText="GO!";
+            setTimeout(()=>{
+                cd.style.display="none";
+                paused=false;
+                startMusic();
+            },500);
+        }
+    },1000);
+}
+
+function backToLevels(){
+    gameRunning=false;
+    paused=false;
+
+    document.getElementById("pauseMenu").style.display="none";
+    document.getElementById("pauseBtn").style.display="none";
+    canvas.style.display="none";
+    document.getElementById("levelSelect").style.display="block";
+}
+
+/* ---------- MUSIC (verschiedene je Level, leise) ---------- */
+let audioCtx;
+let gainNode;
+let interval;
+
+function startMusic(){
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    gainNode=audioCtx.createGain();
+    gainNode.gain.value=0.05;
+
+    interval=setInterval(()=>{
+        let osc=audioCtx.createOscillator();
+        osc.type="square";
+
+        if(level==1) osc.frequency.value=180+Math.random()*40;
+        if(level==2) osc.frequency.value=250+Math.random()*80;
+        if(level==3) osc.frequency.value=320+Math.random()*120;
+
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime+0.1);
+    },250);
+}
+
+function stopMusic(){
+    if(interval) clearInterval(interval);
+    if(audioCtx) audioCtx.close();
+}
+</script>
+
+</body>
+</html>
